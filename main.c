@@ -256,7 +256,7 @@ wl_touch_down(void *data, struct wl_touch *wl_touch, uint32_t serial,
               uint32_t time, struct wl_surface *surface, int32_t id,
               wl_fixed_t x, wl_fixed_t y)
 {
-    if(!layer_surface_configured || !popup_xdg_surface_configured) {
+    if(!layer_surface_configured) {
         return;
     }
 
@@ -282,7 +282,7 @@ void
 wl_touch_up(void *data, struct wl_touch *wl_touch, uint32_t serial,
             uint32_t time, int32_t id)
 {
-    if(!layer_surface_configured || !popup_xdg_surface_configured) {
+    if(!layer_surface_configured) {
         return;
     }
 
@@ -293,7 +293,7 @@ void
 wl_touch_motion(void *data, struct wl_touch *wl_touch, uint32_t time,
                 int32_t id, wl_fixed_t x, wl_fixed_t y)
 {
-    if(!layer_surface_configured || !popup_xdg_surface_configured) {
+    if(!layer_surface_configured) {
         return;
     }
 
@@ -313,7 +313,7 @@ wl_touch_frame(void *data, struct wl_touch *wl_touch)
 void
 wl_touch_cancel(void *data, struct wl_touch *wl_touch)
 {
-    if(!layer_surface_configured || !popup_xdg_surface_configured) {
+    if(!layer_surface_configured) {
         return;
     }
 
@@ -350,7 +350,7 @@ void
 wl_pointer_motion(void *data, struct wl_pointer *wl_pointer, uint32_t time,
                   wl_fixed_t surface_x, wl_fixed_t surface_y)
 {
-    if(!layer_surface_configured || !popup_xdg_surface_configured) {
+    if(!layer_surface_configured) {
         return;
     }
 
@@ -366,7 +366,7 @@ void
 wl_pointer_button(void *data, struct wl_pointer *wl_pointer, uint32_t serial,
                   uint32_t time, uint32_t button, uint32_t state)
 {
-    if(!layer_surface_configured || !popup_xdg_surface_configured) {
+    if(!layer_surface_configured) {
         return;
     }
 
@@ -395,7 +395,7 @@ void
 wl_pointer_axis(void *data, struct wl_pointer *wl_pointer, uint32_t time,
                 uint32_t axis, wl_fixed_t value)
 {
-    if(!layer_surface_configured || !popup_xdg_surface_configured) {
+    if(!layer_surface_configured) {
         return;
     }
 
@@ -632,27 +632,29 @@ layer_surface_configure(void *data, struct zwlr_layer_surface_v1 *surface,
         wl_surface_set_buffer_scale(draw_surf.surf, keyboard.scale);
     }
 
-    popup_draw_surf.surf = wl_compositor_create_surface(compositor);
+    if (keyboard.show_popup) {
+        popup_draw_surf.surf = wl_compositor_create_surface(compositor);
 
-    xdg_positioner_set_size(popup_xdg_positioner, w, h * 2);
-    xdg_positioner_set_anchor_rect(popup_xdg_positioner, 0, -h, w, h * 2);
+        xdg_positioner_set_size(popup_xdg_positioner, w, h * 2);
+        xdg_positioner_set_anchor_rect(popup_xdg_positioner, 0, -h, w, h * 2);
 
-    wl_surface_set_input_region(popup_draw_surf.surf, empty_region);
-    popup_xdg_surface = xdg_wm_base_get_xdg_surface(wm_base, popup_draw_surf.surf);
-    popup_xdg_surface_configured = false;
-    xdg_surface_add_listener(popup_xdg_surface, &xdg_popup_surface_listener, NULL);
-    popup_xdg_popup = xdg_surface_get_popup(popup_xdg_surface, NULL, popup_xdg_positioner);
-    xdg_popup_add_listener(popup_xdg_popup, &xdg_popup_listener, NULL);
-    zwlr_layer_surface_v1_get_popup(layer_surface, popup_xdg_popup);
+        wl_surface_set_input_region(popup_draw_surf.surf, empty_region);
+        popup_xdg_surface = xdg_wm_base_get_xdg_surface(wm_base, popup_draw_surf.surf);
+        popup_xdg_surface_configured = false;
+        xdg_surface_add_listener(popup_xdg_surface, &xdg_popup_surface_listener, NULL);
+        popup_xdg_popup = xdg_surface_get_popup(popup_xdg_surface, NULL, popup_xdg_positioner);
+        xdg_popup_add_listener(popup_xdg_popup, &xdg_popup_listener, NULL);
+        zwlr_layer_surface_v1_get_popup(layer_surface, popup_xdg_popup);
 
-    if (wfs_mgr && viewporter) {
-        popup_draw_surf_viewport = wp_viewporter_get_viewport(viewporter, popup_draw_surf.surf);
-        wp_viewport_set_destination(popup_draw_surf_viewport, keyboard.w, keyboard.h * 2);
-    } else {
-        wl_surface_set_buffer_scale(popup_draw_surf.surf, keyboard.scale);
+        if (wfs_mgr && viewporter) {
+            popup_draw_surf_viewport = wp_viewporter_get_viewport(viewporter, popup_draw_surf.surf);
+            wp_viewport_set_destination(popup_draw_surf_viewport, keyboard.w, keyboard.h * 2);
+        } else {
+            wl_surface_set_buffer_scale(popup_draw_surf.surf, keyboard.scale);
+        }
+
+        wl_surface_commit(popup_draw_surf.surf);
     }
-
-    wl_surface_commit(popup_draw_surf.surf);
 
     zwlr_layer_surface_v1_ack_configure(surface, serial);
 
