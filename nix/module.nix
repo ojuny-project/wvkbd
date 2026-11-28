@@ -22,6 +22,10 @@ let
     "--fn"
     "${cfg.fontFamily} ${toString cfg.fontSize}"
   ]
+  ++ lib.optionals (cfg.maxWidth > 0) [
+    "--max-width"
+    (toString cfg.maxWidth)
+  ]
   ++ lib.optionals (cfg.colors != { }) [
     "--bg"
     (color "defaultBackground" "cc")
@@ -53,10 +57,83 @@ let
     text = ''
       auto="''${OJUNY_OSK_AUTO:-${if cfg.auto then "1" else "0"}}"
       args=( ${lib.escapeShellArgs args} )
+      args+=(--auto-state "''${XDG_RUNTIME_DIR:-/tmp}/ojuny-osk-auto")
       if [ "$auto" = "1" ]; then
         args+=(--auto)
       fi
       exec wvkbd-mobintl "''${args[@]}"
+    '';
+  };
+
+  trigger = pkgs.writeShellApplication {
+    name = "ojuny-osk-trigger";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.gnused
+      pkgs.jq
+      pkgs.systemd
+    ];
+    text = ''
+      apps=( ${lib.escapeShellArgs cfg.triggerApps} )
+      titles=( ${lib.escapeShellArgs cfg.triggerTitles} )
+      state="''${XDG_RUNTIME_DIR:-/tmp}/ojuny-osk-auto"
+      shown=0
+
+      auto_enabled() {
+        auto="$(systemctl --user show-environment 2>/dev/null | sed -n 's/^OJUNY_OSK_AUTO=//p' | head -n 1)"
+        [ "$auto" != "0" ]
+      }
+
+      keyboard_pid() {
+        systemctl --user show -p MainPID --value ojuny-osk.service 2>/dev/null || true
+      }
+
+      show_keyboard() {
+        pid="$(keyboard_pid)"
+        if [ "$pid" = "" ] || [ "$pid" = "0" ]; then
+          systemctl --user start ojuny-osk.service || return 0
+          sleep 0.1
+          pid="$(keyboard_pid)"
+        fi
+        [ "$pid" != "" ] && [ "$pid" != "0" ] && kill -s USR2 "$pid" 2>/dev/null || true
+      }
+
+      hide_keyboard() {
+        pid="$(keyboard_pid)"
+        [ "$pid" != "" ] && [ "$pid" != "0" ] && kill -s USR1 "$pid" 2>/dev/null || true
+      }
+
+      matches() {
+        local appid="$1" title="$2" pattern
+        for pattern in "''${apps[@]}"; do
+          [ "$appid" = "$pattern" ] && return 0
+        done
+        for pattern in "''${titles[@]}"; do
+          case "$title" in
+            *"$pattern"*) return 0 ;;
+          esac
+        done
+        return 1
+      }
+
+      while IFS=$'\t' read -r appid title; do
+        [ -n "$appid" ] || continue
+        if ! auto_enabled; then
+          shown=0
+          continue
+        fi
+        if matches "$appid" "$title"; then
+          show_keyboard
+          shown=1
+        elif [ "$shown" = "1" ]; then
+          if [ "$(cat "$state" 2>/dev/null || printf 0)" = "1" ]; then
+            shown=0
+            continue
+          fi
+          hide_keyboard
+          shown=0
+        fi
+      done < <(bash -c ${lib.escapeShellArg cfg.focusCommand} 2>/dev/null || true)
     '';
   };
 in
@@ -103,6 +180,26 @@ in
       default = "graphical-session.target";
       description = "Systemd user target that starts the keyboard.";
     };
+    maxWidth = lib.mkOption {
+      type = lib.types.ints.unsigned;
+      default = 0;
+      description = "Maximum keyboard width in pixels; 0 uses the full output width.";
+    };
+    triggerApps = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+      description = "Application ids that show the keyboard when focused.";
+    };
+    triggerTitles = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+      description = "Title substrings that show the keyboard when focused.";
+    };
+    focusCommand = lib.mkOption {
+      type = lib.types.str;
+      default = "mmsg watch focusing-client | jq -r '[.appid, .title] | @tsv'";
+      description = "Command that streams the focused app id and title as tab-separated lines.";
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -117,6 +214,19 @@ in
         ExecStart = "${runner}/bin/ojuny-osk-run";
         Restart = "on-failure";
         RestartSec = 1;
+      };
+    };
+
+    systemd.user.services.ojuny-osk-trigger = lib.mkIf (cfg.triggerApps != [ ] || cfg.triggerTitles != [ ]) {
+      description = "Show the on-screen keyboard for configured applications";
+      partOf = [ cfg.target ];
+      wantedBy = [ cfg.target ];
+      after = [ "ojuny-osk.service" ];
+      serviceConfig = {
+        Type = "simple";
+        ExecStart = "${trigger}/bin/ojuny-osk-trigger";
+        Restart = "on-failure";
+        RestartSec = 2;
       };
     };
   };

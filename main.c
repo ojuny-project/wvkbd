@@ -75,6 +75,8 @@ static int rounding = DEFAULT_ROUNDING;
 static bool hidden = false;
 static bool im_auto = false;
 static uint32_t custom_width = 0;
+static uint32_t max_width = 0;
+static const char *auto_state_path = NULL;
 static double width_ratio = 1.0;
 static enum { DOCK_FULL = 0, DOCK_LEFT = 1, DOCK_RIGHT = 2 } dock_mode = DOCK_FULL;
 static uint8_t bg_alpha = 0;
@@ -527,14 +529,30 @@ static const struct wp_fractional_scale_v1_listener
 };
 
 void
+write_auto_state(const char *value)
+{
+    if (!auto_state_path) {
+        return;
+    }
+    FILE *file = fopen(auto_state_path, "w");
+    if (!file) {
+        return;
+    }
+    fputs(value, file);
+    fclose(file);
+}
+
+void
 im_activate(void *data, struct zwp_input_method_v2 *zwp_input_method_v2)
 {
+    write_auto_state("1");
     show();
 }
 
 void
 im_deactivate(void *data, struct zwp_input_method_v2 *zwp_input_method_v2)
 {
+    write_auto_state("0");
     hide();
 }
 
@@ -584,6 +602,9 @@ redimension_keyboard()
         keyboard.w = (uint32_t)((double)available_width * width_ratio);
     } else {
         keyboard.w = available_width;
+    }
+    if (max_width > 0 && keyboard.w > max_width) {
+        keyboard.w = max_width;
     }
     keyboard.h = height;
     keyboard.layout = &keyboard.layouts[layer];
@@ -695,6 +716,8 @@ usage(char *argv0)
         stderr,
         "  --alpha [int]          - Set alpha value for all colors [0-255]\n");
     fprintf(stderr, "  --auto                 - Automatically toggle visibility based on focus\n");
+    fprintf(stderr, "  --max-width [pixels]   - Cap the keyboard width and centre it below that\n");
+    fprintf(stderr, "  --auto-state [path]    - Write 1/0 while auto shows and hides the keyboard\n");
     fprintf(stderr, "  --bg [rrggbb|aa]       - Set color of background\n");
     fprintf(stderr, "  --fg [rrggbb|aa]       - Set color of keys\n");
     fprintf(stderr, "  --fg-sp [rrggbb|aa]    - Set color of special keys\n");
@@ -831,6 +854,8 @@ show()
         req_w = keyboard.w;
     } else if (dock_mode == DOCK_RIGHT) {
         anchor |= ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT;
+        req_w = keyboard.w;
+    } else if (available_width > 0 && keyboard.w < available_width) {
         req_w = keyboard.w;
     } else {
         anchor |= ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT | ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT;
@@ -1173,6 +1198,18 @@ main(int argc, char **argv)
             width_ratio = atof(argv[++i]);
             if (width_ratio < 0.3) width_ratio = 0.3;
             if (width_ratio > 1.0) width_ratio = 1.0;
+        } else if (!strcmp(argv[i], "--max-width")) {
+            if (i >= argc - 1) {
+                usage(argv[0]);
+                exit(1);
+            }
+            max_width = atoi(argv[++i]);
+        } else if (!strcmp(argv[i], "--auto-state")) {
+            if (i >= argc - 1) {
+                usage(argv[0]);
+                exit(1);
+            }
+            auto_state_path = argv[++i];
         } else {
             fprintf(stderr, "Invalid argument: %s\n", argv[i]);
             usage(argv[0]);
