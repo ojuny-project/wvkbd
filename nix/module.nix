@@ -2,7 +2,7 @@
 { config, lib, pkgs, ... }:
 let
   cfg = config.services.ojuny-wvkbd;
-  package = self.packages.${pkgs.system}.default;
+  package = self.packages.${pkgs.stdenv.hostPlatform.system}.default;
 
   color = name: alpha:
     let value = cfg.colors.${name}.hex or "#000000";
