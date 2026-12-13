@@ -104,6 +104,7 @@ struct kbd {
 	bool print;
 	bool print_intersect;
 	uint32_t w, h;
+	uint32_t surface_w, offset_x;
 	int corner_radius;
 	double scale;
 	double preferred_scale, preferred_fractional_scale;

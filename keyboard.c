@@ -709,10 +709,10 @@ kbd_draw_layout(struct kbd *kb)
         fprintf(stderr, "Draw layout\n");
 
     if (kb->corner_radius > 0) {
-        drw_do_clear(d, 0, 0, kb->w, kb->h);
-        drw_fill_rectangle(d, kb->schemes[0].bg, 0, 0, kb->w, kb->h, kb->corner_radius);
+        drw_do_clear(d, 0, 0, kb->surface_w, kb->h);
+        drw_fill_rectangle(d, kb->schemes[0].bg, 0, 0, kb->surface_w, kb->h, kb->corner_radius);
     } else {
-        drw_fill_rectangle(d, kb->schemes[0].bg, 0, 0, kb->w, kb->h, 0);
+        drw_fill_rectangle(d, kb->schemes[0].bg, 0, 0, kb->surface_w, kb->h, 0);
     }
 
     while (next_key->type != Last) {
@@ -736,8 +736,8 @@ kbd_resize(struct kbd *kb, struct layout *layouts, uint8_t layoutcount)
     fprintf(stderr, "Resize %dx%d %f, %d layouts\n", kb->w, kb->h, kb->scale,
             layoutcount);
 
-    drwsurf_resize(kb->surf, kb->w, kb->h, kb->scale);
-    drwsurf_resize(kb->popup_surf, kb->w, kb->h * 2, kb->scale);
+    drwsurf_resize(kb->surf, kb->surface_w, kb->h, kb->scale);
+    drwsurf_resize(kb->popup_surf, kb->surface_w, kb->h * 2, kb->scale);
     for (int i = 0; i < layoutcount; i++) {
         if (kb->debug) {
             if (layouts[i].name)
@@ -748,6 +748,11 @@ kbd_resize(struct kbd *kb, struct layout *layouts, uint8_t layoutcount)
                         i, layouts[i].keymap_name);
         }
         kbd_init_layout(&layouts[i], kb->w, kb->h);
+        for (struct key *k = layouts[i].keys; k->type != Last; k++) {
+            if (k->width > 0) {
+                k->x += kb->offset_x;
+            }
+        }
     }
     kbd_draw_layout(kb);
 }

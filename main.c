@@ -606,7 +606,20 @@ redimension_keyboard()
     if (max_width > 0 && keyboard.w > max_width) {
         keyboard.w = max_width;
     }
+    if (available_width > 0 && keyboard.w > available_width) {
+        keyboard.w = available_width;
+    }
     keyboard.h = height;
+    if (available_height > 0 && keyboard.h > available_height) {
+        keyboard.h = available_height;
+    }
+    if (dock_mode == DOCK_LEFT || dock_mode == DOCK_RIGHT) {
+        keyboard.surface_w = keyboard.w;
+        keyboard.offset_x = 0;
+    } else {
+        keyboard.surface_w = available_width > 0 ? available_width : keyboard.w;
+        keyboard.offset_x = (keyboard.surface_w - keyboard.w) / 2;
+    }
     keyboard.layout = &keyboard.layouts[layer];
     keyboard.layer_index = 0;
     keyboard.prevlayout = keyboard.layout;
@@ -625,7 +638,7 @@ layer_surface_configure(void *data, struct zwlr_layer_surface_v1 *surface,
     };
 
     // Not what we expected, or redimension, refresh and restart
-    if (keyboard.w != w || keyboard.h != h) {
+    if (keyboard.surface_w != w || keyboard.h != h) {
         zwlr_layer_surface_v1_ack_configure(surface, serial);
         hide();
         show();
@@ -647,7 +660,7 @@ layer_surface_configure(void *data, struct zwlr_layer_surface_v1 *surface,
     hidden = false;
 
     if (wfs_mgr && viewporter) {
-        wp_viewport_set_destination(draw_surf_viewport, keyboard.w,
+        wp_viewport_set_destination(draw_surf_viewport, keyboard.surface_w,
                                     keyboard.h);
     } else {
         wl_surface_set_buffer_scale(draw_surf.surf, keyboard.scale);
@@ -669,7 +682,7 @@ layer_surface_configure(void *data, struct zwlr_layer_surface_v1 *surface,
 
         if (wfs_mgr && viewporter) {
             popup_draw_surf_viewport = wp_viewporter_get_viewport(viewporter, popup_draw_surf.surf);
-            wp_viewport_set_destination(popup_draw_surf_viewport, keyboard.w, keyboard.h * 2);
+            wp_viewport_set_destination(popup_draw_surf_viewport, keyboard.surface_w, keyboard.h * 2);
         } else {
             wl_surface_set_buffer_scale(popup_draw_surf.surf, keyboard.scale);
         }
@@ -851,20 +864,18 @@ show()
     uint32_t req_w = 0;
     if (dock_mode == DOCK_LEFT) {
         anchor |= ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT;
-        req_w = keyboard.w;
+        req_w = keyboard.surface_w;
     } else if (dock_mode == DOCK_RIGHT) {
         anchor |= ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT;
-        req_w = keyboard.w;
-    } else if (available_width > 0 && keyboard.w < available_width) {
-        req_w = keyboard.w;
+        req_w = keyboard.surface_w;
     } else {
         anchor |= ZWLR_LAYER_SURFACE_V1_ANCHOR_LEFT | ZWLR_LAYER_SURFACE_V1_ANCHOR_RIGHT;
         req_w = 0;
     }
-    zwlr_layer_surface_v1_set_size(layer_surface, req_w, height);
+    zwlr_layer_surface_v1_set_size(layer_surface, req_w, keyboard.h);
     zwlr_layer_surface_v1_set_anchor(layer_surface, anchor);
     if (keyboard.exclusive) {
-        zwlr_layer_surface_v1_set_exclusive_zone(layer_surface, height);
+        zwlr_layer_surface_v1_set_exclusive_zone(layer_surface, keyboard.h);
     }
     zwlr_layer_surface_v1_set_keyboard_interactivity(layer_surface, false);
     zwlr_layer_surface_v1_add_listener(layer_surface, &layer_surface_listener,
